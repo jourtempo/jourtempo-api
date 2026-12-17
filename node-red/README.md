@@ -9,11 +9,14 @@ free [Jour Tempo API](https://jourtempo.fr/api/) (no key, no account; colours pu
 
 Menu (top right) > **Import** > paste the content of [`flow.json`](flow.json) > **Import**, then **Deploy**.
 Only core nodes are used (inject, http request, catch, function, debug): nothing to install. Written for
-Node-RED 3 or later.
+Node-RED 3 or later. **Updating from the first version?** Re-import the whole flow (replace the existing nodes): the
+function changed and a 1-minute tick was added.
 
 ## What it does
 
-- Requests `https://jourtempo.fr/api/v1/tempo.json` every **30 minutes** (once 5 s after deploy).
+- Requests `https://jourtempo.fr/api/v1/tempo.json` every **30 minutes** (once 5 s after deploy). A second inject
+  ticks every minute **without any request**: the colours are recomputed from memory and a message is sent only when
+  they change, so the Tempo day changes at 06:00 on the dot.
 - **Output 1** of the "Tempo colours" function, when the data is usable:
 
   ```json
@@ -33,7 +36,9 @@ Node-RED 3 or later.
   past its expiry date `perime_apres`): `{"today": "inconnu", "tomorrow": "inconnu", "error": "..."}`.
   **A colour is never guessed.**
 - If a request fails, the last good answer is reused until it expires (`from_cache: true`, reason in `warning`).
-- A Tempo day runs from 06:00 to 06:00 (Paris time): after 06:00 the colour announced the day before becomes today's.
+- A Tempo day runs from 06:00 to 06:00 (Paris time): between midnight and 06:00, `today` is still the previous
+  day's colour (the one billed), and `today_date` / `tomorrow_date` are the billed days. The API changes date shortly
+  after midnight, so the colours are looked up by date in `calendrier`. Correct on daylight-saving nights too.
 - The node status shows the current colours.
 
 Connect output 1 to your own nodes, for example a `switch` on `msg.payload.tomorrow == "rouge"` to delay a water
@@ -56,12 +61,14 @@ Un flow Node-RED prêt à importer qui lit la **couleur Tempo** d'aujourd'hui et
 
 - **Import** : menu > Importer > coller le contenu de `flow.json` > Importer, puis Déployer. Uniquement des nœuds de
   base, rien à installer.
-- Une requête toutes les **30 minutes** (jamais moins de 10 minutes entre deux requêtes).
+- Une requête toutes les **30 minutes** (jamais moins de 10 minutes entre deux requêtes), et un recalcul chaque minute
+  sans requête : le jour Tempo change à 6 h pile. **Mise à jour** : réimportez tout le flow (remplacer les nœuds).
 - **Sortie 1** : `msg.payload.today` et `msg.payload.tomorrow` valent `bleu`, `blanc` ou `rouge` (`tomorrow` vaut
   `inconnu` avant l'annonce de RTE, vers 10 h 30), avec les jours restants de la saison et le texte de crédit.
 - **Sortie 2** : aucune couleur fiable (pas encore de réponse, erreur sans donnée précédente, ou date `perime_apres`
   dépassée) : les couleurs valent `inconnu`. **Jamais de couleur devinée.**
 - En cas d'erreur, la dernière réponse valide sert jusqu'à sa péremption (`from_cache: true`).
-- Le jour Tempo va de 6 h à 6 h (heure de Paris).
+- Le jour Tempo va de 6 h à 6 h (heure de Paris) : entre minuit et 6 h, `today` reste la couleur facturée de la
+  veille, y compris les nuits de changement d'heure.
 - Crédit à afficher si les couleurs sont montrées publiquement : **« Couleurs Tempo : RTE, via Jour Tempo »**, avec un
   lien vers https://jourtempo.fr. Jour Tempo est un site indépendant, ni EDF ni RTE.

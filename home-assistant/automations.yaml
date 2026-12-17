@@ -15,23 +15,42 @@
       data:
         title: "Demain : jour ROUGE Tempo"
         message: >-
-          Demain ({{ state_attr('sensor.tempo_demain', 'date') }}) est un jour rouge.
+          Demain, de 6 h à 6 h le surlendemain, est un jour rouge.
           Il reste {{ states('sensor.tempo_rouges_restants') }} jours rouges dans la saison.
 
 # Variante : couper le ballon d'eau chaude pendant les heures pleines d'un jour rouge (6 h - 22 h).
+# La coupure part à 6 h, ou dès que le jour rouge est connu s'il l'est plus tard (relevé en retard, redémarrage).
+# Si la couleur reste inconnue, rien ne change : décidez vous-même si votre ballon doit alors être coupé.
 - alias: "Ballon coupé un jour rouge Tempo"
   triggers:
     - trigger: time
       at: "06:00:30"
+    - trigger: state
+      entity_id: binary_sensor.tempo_aujourd_hui_rouge
+      to: "on"
+    - trigger: homeassistant
+      event: start
+  conditions:
+    - condition: state
+      entity_id: binary_sensor.tempo_aujourd_hui_rouge
+      state: "on"
+    - condition: time
+      after: "06:00:00"
+      before: "22:00:00"
+  actions:
+    - action: switch.turn_off
+      target:
+        entity_id: switch.ballon_eau_chaude   # à adapter
+
+- alias: "Ballon rallumé à 22 h après un jour rouge Tempo"
+  triggers:
+    - trigger: time
+      at: "22:00:00"
   conditions:
     - condition: state
       entity_id: binary_sensor.tempo_aujourd_hui_rouge
       state: "on"
   actions:
-    - action: switch.turn_off
-      target:
-        entity_id: switch.ballon_eau_chaude   # à adapter
-    - delay: "16:00:00"
     - action: switch.turn_on
       target:
-        entity_id: switch.ballon_eau_chaude
+        entity_id: switch.ballon_eau_chaude   # à adapter

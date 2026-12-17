@@ -1,5 +1,9 @@
 // ESP32 : lampe témoin de la couleur Tempo (API gratuite Jour Tempo, données RTE). Doc : https://jourtempo.fr/api/
 // Bibliothèque : ArduinoJson 7 (gestionnaire de bibliothèques de l'IDE Arduino).
+// ATTENTION : cet exemple affiche la couleur de la DATE du jour publiée par l'API, qui change peu après minuit.
+// Le jour Tempo, lui, va de 6 h à 6 h : entre minuit et 6 h, la couleur facturée est encore celle de la veille.
+// Pour piloter un appareil (chauffage, ballon, recharge), prenez plutôt la bibliothèque JourTempo (Arduino et
+// PlatformIO, https://github.com/jourtempo/tempo-esp32) : elle donne la couleur facturée et gère la péremption.
 #include <WiFi.h>
 #include <WiFiClientSecure.h>
 #include <HTTPClient.h>
@@ -22,6 +26,7 @@ void loop() {
   HTTPClient http;
   http.useHTTP10(true);              // réponse non découpée : lecture directe par ArduinoJson
   http.begin(client, URL_TEMPO);
+  http.setUserAgent("jourtempo-esp32-exemple/1.0");
   int code = http.GET();
   if (code == 200) {
     // Le filtre ne garde que les valeurs utiles : peu de mémoire, même quand le calendrier s'allonge.

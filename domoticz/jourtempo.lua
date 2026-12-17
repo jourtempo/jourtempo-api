@@ -1,9 +1,11 @@
 -- Domoticz (dzVents) : couleur Tempo (API gratuite Jour Tempo, données RTE). Doc : https://jourtempo.fr/api/
 -- Prérequis : deux capteurs virtuels de type « Texte » (Matériel > Dummy) nommés « Tempo aujourd'hui » et « Tempo demain ».
--- À créer dans Configuration > Plus d'options > Événements > dzVents.
+-- À créer dans Configuration > Plus d'options > Événements > dzVents. Domoticz doit être à l'heure de Paris.
+-- Le jour Tempo va de 6 h à 6 h : le relevé de 6 h pile change « aujourd'hui » au bon moment ; aucun relevé la nuit,
+-- donc « aujourd'hui » reste la couleur facturée jusqu'à 6 h (l'API, elle, change de date peu après minuit).
 return {
   on = {
-    timer = { 'at 06:10', 'at 11:10', 'at 12:10', 'at 13:10', 'at 18:10' },
+    timer = { 'at 06:00', 'at 11:10', 'at 12:10', 'at 13:10', 'at 18:10' },  -- 6 h pile : début du jour Tempo
     httpResponses = { 'jourtempo' }
   },
   logging = { marker = 'jourtempo' },

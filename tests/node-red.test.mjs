@@ -1,0 +1,89 @@
+// Exécute la vraie fonction « Tempo colours » de node-red/flow.json avec une heure simulée.
+// node --test tests/
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+
+const flux = JSON.parse(readFileSync(new URL("../node-red/flow.json", import.meta.url), "utf8"));
+const fonction = flux.find((n) => n.type === "function");
+
+function noeud(code = fonction.func) {
+  const memoire = new Map();
+  const flow = { get: (k) => memoire.get(k), set: (k, v) => memoire.set(k, v) };
+  const node = { status: () => {} };
+  const executer = new Function("msg", "flow", "node", code);
+  return (msg) => executer(msg, flow, node);
+}
+const reponse = (payload) => ({ topic: "", statusCode: 200, payload });
+const tic = () => ({ topic: "jourtempo-tick" });
+const sortie = (r) => (r === null ? null : r[0] ? r[0].payload : r[1].payload);
+
+// Fichier réécrit peu après minuit le 18/12/2026 : aujourdhui = le 18, mais on facture encore le 17 jusqu'à 6 h.
+const RECRIT = {
+  perime_apres: "2026-12-19T12:00:00+01:00",
+  aujourdhui: { date: "2026-12-18", code: "bleu" }, demain: { date: "2026-12-19", code: "inconnu" },
+  calendrier: { "2026-12-16": "blanc", "2026-12-17": "blanc", "2026-12-18": "bleu" },
+  saison: { compteurs: { rouge: { restants: 18 } } },
+};
+
+test("18/12 à 0 h 05, fichier réécrit : blanc facturé, bleu à 6 h", (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: Date.parse("2026-12-18T00:05:00+01:00") });
+  const p = sortie(noeud()(reponse(RECRIT)));
+  assert.equal(p.today, "blanc");
+  assert.equal(p.tomorrow, "bleu");
+  assert.equal(p.today_date, "2026-12-17");
+});
+
+test("le tic de chaque minute fait basculer à 6 h pile, sans nouvelle requête", (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: Date.parse("2026-12-18T05:50:00+01:00") });
+  const n = noeud();
+  assert.equal(sortie(n(reponse(RECRIT))).today, "blanc");
+  t.mock.timers.setTime(Date.parse("2026-12-18T05:59:00+01:00"));
+  assert.equal(n(tic()), null, "rien de changé : aucun message");
+  t.mock.timers.setTime(Date.parse("2026-12-18T06:00:00+01:00"));
+  const p = sortie(n(tic()));
+  assert.equal(p.today, "bleu");
+  assert.equal(p.tomorrow, "inconnu");
+  assert.equal(p.today_date, "2026-12-18");
+});
+
+test("le flux contient le tic de chaque minute, relié à la fonction", () => {
+  const tick = flux.find((n) => n.type === "inject" && n.topic === "jourtempo-tick");
+  assert.ok(tick, "nœud inject du tic");
+  assert.equal(tick.repeat, "60");
+  assert.deepEqual(tick.wires, [[fonction.id]]);
+  const http = flux.filter((n) => n.type === "inject" && n.wires[0].some((id) => flux.find((x) => x.id === id)?.type === "http request"));
+  assert.ok(http.every((n) => Number(n.repeat) >= 600), "jamais plus d'une requête toutes les 10 minutes");
+});
+
+test("passage à l'heure d'été (28/03/2027) : 6 h 30 facture déjà le 28", (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: Date.parse("2027-03-28T06:30:00+02:00") });
+  const d = { perime_apres: "2027-03-29T12:00:00+02:00", aujourdhui: { date: "2027-03-28", code: "blanc" },
+    demain: { date: "2027-03-29", code: "inconnu" }, calendrier: { "2027-03-27": "bleu", "2027-03-28": "blanc" } };
+  assert.equal(sortie(noeud()(reponse(d))).today, "blanc");
+});
+
+test("retour à l'heure d'hiver (31/10/2027) : 5 h 30 facture encore le 30", (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: Date.parse("2027-10-31T05:30:00+01:00") });
+  const d = { perime_apres: "2027-11-01T12:00:00+01:00", aujourdhui: { date: "2027-10-31", code: "blanc" },
+    demain: { date: "2027-11-01", code: "inconnu" }, calendrier: { "2027-10-30": "bleu", "2027-10-31": "blanc" } };
+  const p = sortie(noeud()(reponse(d)));
+  assert.equal(p.today, "bleu");
+  assert.equal(p.tomorrow, "blanc");
+});
+
+test("donnée périmée : sortie 2, jamais l'ancienne couleur", (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: Date.parse("2026-12-19T12:01:00+01:00") });
+  const r = noeud()(reponse(RECRIT));
+  assert.equal(r[0], null);
+  assert.equal(r[1].payload.today, "inconnu");
+});
+
+test("panne après une bonne réponse : la réponse sert jusqu'à sa péremption", (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: Date.parse("2026-12-18T08:00:00+01:00") });
+  const n = noeud();
+  n(reponse(RECRIT));
+  const p = sortie(n({ topic: "", error: { message: "ETIMEDOUT" } }));
+  assert.equal(p.today, "bleu");
+  assert.equal(p.from_cache, true);
+});
