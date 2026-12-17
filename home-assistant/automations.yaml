@@ -21,7 +21,8 @@
 # Variante : couper le ballon d'eau chaude pendant les heures pleines d'un jour rouge (6 h - 22 h), puis le rallumer.
 # Créez d'abord une entrée (Paramètres > Appareils et services > Entrées > Interrupteur) nommée « Ballon coupé Tempo » :
 # elle mémorise que l'automatisation a coupé le ballon, même après un redémarrage. Seul un ballon coupé par elle est
-# rallumé ; si vous l'éteignez vous-même ensuite, il reste éteint.
+# rallumé, au premier moment possible entre 22 h et 6 h (le soir même, ou le suivant si le ballon était injoignable) ;
+# si vous l'éteignez vous-même entre-temps, il reste éteint.
 # La coupure part à 6 h, ou dès que le jour rouge est connu s'il l'est plus tard (relevé en retard, redémarrage, ballon
 # de nouveau joignable). Si la couleur reste inconnue à 6 h, rien ne change : décidez vous-même de la conduite à tenir.
 - id: jourtempo_ballon_coupe
@@ -60,6 +61,7 @@
 
 - id: jourtempo_ballon_rallume
   alias: "Ballon rallumé à 22 h après un jour rouge Tempo"
+  mode: restart   # un nouveau déclenchement (interrupteur revenu) relance l'essai au lieu d'être ignoré
   triggers:
     - trigger: time
       at: "22:00:00"
@@ -75,9 +77,6 @@
     - condition: time
       after: "22:00:00"
       before: "06:00:00"
-    - condition: template   # coupé il y a moins de 18 heures (sinon, la décision revient au foyer)
-      value_template: >-
-        {{ now() - states.input_boolean.ballon_coupe_tempo.last_changed < timedelta(hours=18) }}
   actions:
     - action: switch.turn_on
       target:
