@@ -49,7 +49,8 @@ Google Sheets, sans code : `=IMPORTDATA("https://jourtempo.fr/api/v1/tempo-histo
 
 ## Bon usage
 
-- Un appel toutes les **30 minutes** suffit (la couleur change une fois par jour) ; **jamais moins de 10 minutes** entre deux appels.
+- Un appel toutes les **30 minutes** suffit (la couleur change une fois par jour) ; **jamais moins de 10 minutes** entre deux appels
+  au même fichier. Pour basculer à 6 h, recalculez la couleur depuis le calendrier déjà reçu, sans nouvel appel.
 - Si vous affichez les couleurs publiquement : **« Couleurs Tempo : RTE, via [Jour Tempo](https://jourtempo.fr/) »**.
 - Jour Tempo est un site indépendant, ni EDF ni RTE.
 - Le format `v1` est stable : les champs ne changeront ni de nom ni de sens.

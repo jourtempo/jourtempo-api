@@ -18,10 +18,13 @@
           Demain, de 6 h à 6 h le surlendemain, est un jour rouge.
           Il reste {{ states('sensor.tempo_rouges_restants') }} jours rouges dans la saison.
 
-# Variante : couper le ballon d'eau chaude pendant les heures pleines d'un jour rouge (6 h - 22 h).
-# La coupure part à 6 h, ou dès que le jour rouge est connu s'il l'est plus tard (relevé en retard, redémarrage).
-# Si la couleur reste inconnue, rien ne change : décidez vous-même si votre ballon doit alors être coupé.
-- alias: "Ballon coupé un jour rouge Tempo"
+# Variante : couper le ballon d'eau chaude pendant les heures pleines d'un jour rouge (6 h - 22 h), puis le rallumer.
+# La coupure part à 6 h, ou dès que le jour rouge est connu s'il l'est plus tard (relevé en retard, redémarrage), et
+# seulement si le ballon est allumé. Le rallumage ne concerne qu'un ballon coupé par cette automatisation dans les
+# 18 dernières heures, même si la couleur est devenue inconnue entre-temps ; il est rattrapé au redémarrage.
+# Si la couleur reste inconnue à 6 h, rien ne change : décidez vous-même si votre ballon doit alors être coupé.
+- id: jourtempo_ballon_coupe
+  alias: "Ballon coupé un jour rouge Tempo"
   triggers:
     - trigger: time
       at: "06:00:30"
@@ -37,19 +40,29 @@
     - condition: time
       after: "06:00:00"
       before: "22:00:00"
+    - condition: state
+      entity_id: switch.ballon_eau_chaude   # à adapter
+      state: "on"
   actions:
     - action: switch.turn_off
       target:
         entity_id: switch.ballon_eau_chaude   # à adapter
 
-- alias: "Ballon rallumé à 22 h après un jour rouge Tempo"
+- id: jourtempo_ballon_rallume
+  alias: "Ballon rallumé à 22 h après un jour rouge Tempo"
   triggers:
     - trigger: time
       at: "22:00:00"
+    - trigger: homeassistant
+      event: start
   conditions:
-    - condition: state
-      entity_id: binary_sensor.tempo_aujourd_hui_rouge
-      state: "on"
+    - condition: time
+      after: "22:00:00"
+      before: "06:00:00"
+    - condition: template   # coupé par l'automatisation précédente il y a moins de 18 heures
+      value_template: >-
+        {% set coupe = state_attr('automation.ballon_coupe_un_jour_rouge_tempo', 'last_triggered') %}
+        {{ coupe is not none and now() - coupe < timedelta(hours=18) }}
   actions:
     - action: switch.turn_on
       target:

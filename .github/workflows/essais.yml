@@ -16,7 +16,8 @@ jobs:
         with:
           node-version: 22
       - run: python -m pip install jinja2 pyyaml
-      - run: php --version
+      - run: sudo apt-get install -y lua5.4 dash
+      - run: php --version && lua5.4 -v
       - run: python -m unittest discover -s tests -v
       - run: node --test tests/node-red.test.mjs tests/javascript.test.mjs
-      - run: sh -n shell/tempo.sh
+      - run: dash -n shell/tempo.sh

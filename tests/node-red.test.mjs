@@ -47,13 +47,17 @@ test("le tic de chaque minute fait basculer à 6 h pile, sans nouvelle requête"
   assert.equal(p.today_date, "2026-12-18");
 });
 
-test("le flux contient le tic de chaque minute, relié à la fonction", () => {
+test("le flux contient le tic de chaque minute, relié à la fonction, et une seule requête toutes les 30 minutes", () => {
   const tick = flux.find((n) => n.type === "inject" && n.topic === "jourtempo-tick");
   assert.ok(tick, "nœud inject du tic");
-  assert.equal(tick.repeat, "60");
+  assert.equal(tick.crontab, "* * * * *", "calé sur la seconde 0 de chaque minute");
+  assert.deepEqual(tick.props, [{ p: "topic", vt: "str" }]);
   assert.deepEqual(tick.wires, [[fonction.id]]);
   const http = flux.filter((n) => n.type === "inject" && n.wires[0].some((id) => flux.find((x) => x.id === id)?.type === "http request"));
-  assert.ok(http.every((n) => Number(n.repeat) >= 600), "jamais plus d'une requête toutes les 10 minutes");
+  assert.equal(http.length, 1, "un inject relié à la requête");
+  assert.equal(http[0].repeat, "1800");
+  const requete = flux.find((n) => n.type === "http request");
+  assert.deepEqual(requete.wires, [[fonction.id]]);
 });
 
 test("passage à l'heure d'été (28/03/2027) : 6 h 30 facture déjà le 28", (t) => {
@@ -72,18 +76,47 @@ test("retour à l'heure d'hiver (31/10/2027) : 5 h 30 facture encore le 30", (t)
   assert.equal(p.tomorrow, "blanc");
 });
 
-test("donnée périmée : sortie 2, jamais l'ancienne couleur", (t) => {
-  t.mock.timers.enable({ apis: ["Date"], now: Date.parse("2026-12-19T12:01:00+01:00") });
-  const r = noeud()(reponse(RECRIT));
+// Fichier réellement servi le 17/12/2026 à 15 h (extrait) : il contient le bleu du 18 et expire le 18 à midi.
+const REEL17 = { perime_apres: "2026-12-18T12:00:00+01:00", aujourdhui: { date: "2026-12-17", code: "blanc" },
+  demain: { date: "2026-12-18", code: "bleu" }, calendrier: { "2026-12-16": "blanc", "2026-12-17": "blanc", "2026-12-18": "bleu" } };
+
+test("donnée périmée : bleu à 11:59:59, sortie 2 dès midi (le tic suffit), jamais l'ancienne couleur", (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: Date.parse("2026-12-18T11:59:59+01:00") });
+  const n = noeud();
+  const p = sortie(n(reponse(REEL17)));
+  assert.equal(p.today, "bleu");
+  assert.equal(p.tomorrow_date, "2026-12-19");
+  t.mock.timers.setTime(Date.parse("2026-12-18T12:00:00+01:00"));
+  const r = n(tic());
   assert.equal(r[0], null);
   assert.equal(r[1].payload.today, "inconnu");
+  assert.equal(n(tic()), null, "même erreur : pas de second message");
 });
 
-test("panne après une bonne réponse : la réponse sert jusqu'à sa péremption", (t) => {
-  t.mock.timers.enable({ apis: ["Date"], now: Date.parse("2026-12-18T08:00:00+01:00") });
+test("une réponse déjà périmée ne remplace pas une réponse encore valable", (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: Date.parse("2026-12-18T12:01:00+01:00") });
+  const n = noeud();
+  n(reponse(RECRIT)); // valable jusqu'au 19 à midi
+  const p = sortie(n(reponse(REEL17))); // ancienne réponse, périmée depuis midi
+  assert.equal(p.today, "bleu");
+  assert.equal(p.from_cache, true);
+  assert.match(p.warning, /expired/);
+});
+
+test("panne après une bonne réponse : la réponse sert jusqu'à sa péremption, l'avertissement reste sur les tics", (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: Date.parse("2026-12-18T05:50:00+01:00") });
   const n = noeud();
   n(reponse(RECRIT));
   const p = sortie(n({ topic: "", error: { message: "ETIMEDOUT" } }));
-  assert.equal(p.today, "bleu");
+  assert.equal(p.today, "blanc");
   assert.equal(p.from_cache, true);
+  t.mock.timers.setTime(Date.parse("2026-12-18T06:00:00+01:00"));
+  const q = sortie(n(tic()));
+  assert.equal(q.today, "bleu");
+  assert.equal(q.from_cache, true);
+  assert.match(q.warning, /ETIMEDOUT/);
+  t.mock.timers.setTime(Date.parse("2026-12-18T06:10:00+01:00"));
+  const r = sortie(n(reponse(RECRIT)));
+  assert.equal(r.from_cache, false);
+  assert.equal(r.warning, null);
 });

@@ -8,8 +8,9 @@
 # peu après minuit : les couleurs sont donc cherchées par date dans « calendrier », et recalculées chaque minute (elles
 # changent à 6 h pile, sans attendre le relevé suivant). Données périmées (perime_apres) : « inconnu ».
 # Plus simple encore : l'intégration Jour Tempo, dans HACS (https://github.com/jourtempo/ha-jourtempo).
-# Si vous aviez l'ancienne version de cet exemple, supprimez les anciennes entités « Tempo aujourd'hui » et « Tempo demain »
-# (Paramètres > Entités) avant de redémarrer, pour garder les mêmes noms d'entités.
+# Si vous aviez l'ancienne version de cet exemple, supprimez les anciennes entités « Tempo aujourd'hui », « Tempo demain »,
+# « Tempo rouges restants » et « Tempo blancs restants » (Paramètres > Entités) avant de redémarrer, pour garder les mêmes
+# noms d'entités. Les compteurs passent eux aussi à « inconnu » quand la donnée est périmée.
 # Facultatif : le calendrier de la saison est un gros attribut ; pour ne pas l'enregistrer dans l'historique :
 #   recorder:
 #     exclude:
@@ -22,34 +23,58 @@ rest:
       - name: "Tempo données"
         unique_id: jourtempo_donnees
         value_template: "{{ value_json.collecte_le }}"
-        json_attributes: [perime_apres, calendrier]
-      - name: "Tempo rouges restants"
-        unique_id: jourtempo_rouges_restants
-        value_template: "{{ value_json.saison.compteurs.rouge.restants }}"
-        unit_of_measurement: "jours"
-      - name: "Tempo blancs restants"
-        unique_id: jourtempo_blancs_restants
-        value_template: "{{ value_json.saison.compteurs.blanc.restants }}"
-        unit_of_measurement: "jours"
+        json_attributes: [perime_apres, calendrier, saison]
 
 template:
   - sensor:
       - name: "Tempo aujourd'hui"
         unique_id: jourtempo_aujourdhui_facture
         state: >-
-          {% set cal = state_attr('sensor.tempo_donnees', 'calendrier') or {} %}
+          {% set cal = state_attr('sensor.tempo_donnees', 'calendrier') %}
+          {% set cal = cal if cal is mapping else {} %}
           {% set limite = as_datetime(state_attr('sensor.tempo_donnees', 'perime_apres'), none) %}
+          {% set valable = limite is not none and limite.tzinfo is not none and now() < limite %}
           {% set jour = (now() - timedelta(hours=6)).date().isoformat() %}
-          {% set code = cal.get(jour) if limite is not none and now() < limite else none %}
+          {% set code = cal.get(jour) if valable else none %}
           {{ code if code in ['bleu', 'blanc', 'rouge'] else 'inconnu' }}
       - name: "Tempo demain"
         unique_id: jourtempo_demain_facture
         state: >-
-          {% set cal = state_attr('sensor.tempo_donnees', 'calendrier') or {} %}
+          {% set cal = state_attr('sensor.tempo_donnees', 'calendrier') %}
+          {% set cal = cal if cal is mapping else {} %}
           {% set limite = as_datetime(state_attr('sensor.tempo_donnees', 'perime_apres'), none) %}
+          {% set valable = limite is not none and limite.tzinfo is not none and now() < limite %}
           {% set jour = (now() - timedelta(hours=6) + timedelta(days=1)).date().isoformat() %}
-          {% set code = cal.get(jour) if limite is not none and now() < limite else none %}
+          {% set code = cal.get(jour) if valable else none %}
           {{ code if code in ['bleu', 'blanc', 'rouge'] else 'inconnu' }}
+      - name: "Tempo rouges restants"
+        unique_id: jourtempo_rouges_restants_valables
+        unit_of_measurement: "jours"
+        state: >-
+          {% set limite = as_datetime(state_attr('sensor.tempo_donnees', 'perime_apres'), none) %}
+          {% set saison = state_attr('sensor.tempo_donnees', 'saison') %}
+          {% set n = saison.compteurs.rouge.restants if (saison is mapping and saison.compteurs is defined) else none %}
+          {{ n if n is number else 0 }}
+        # Indisponible quand la donnée est périmée ou le compteur absent (jamais un ancien chiffre).
+        availability: >-
+          {% set limite = as_datetime(state_attr('sensor.tempo_donnees', 'perime_apres'), none) %}
+          {% set saison = state_attr('sensor.tempo_donnees', 'saison') %}
+          {% set n = saison.compteurs.rouge.restants if (saison is mapping and saison.compteurs is defined) else none %}
+          {{ limite is not none and limite.tzinfo is not none and now() < limite and n is number }}
+      - name: "Tempo blancs restants"
+        unique_id: jourtempo_blancs_restants_valables
+        unit_of_measurement: "jours"
+        state: >-
+          {% set limite = as_datetime(state_attr('sensor.tempo_donnees', 'perime_apres'), none) %}
+          {% set saison = state_attr('sensor.tempo_donnees', 'saison') %}
+          {% set n = saison.compteurs.blanc.restants if (saison is mapping and saison.compteurs is defined) else none %}
+          {{ n if n is number else 0 }}
+        # Indisponible quand la donnée est périmée ou le compteur absent (jamais un ancien chiffre).
+        availability: >-
+          {% set limite = as_datetime(state_attr('sensor.tempo_donnees', 'perime_apres'), none) %}
+          {% set saison = state_attr('sensor.tempo_donnees', 'saison') %}
+          {% set n = saison.compteurs.blanc.restants if (saison is mapping and saison.compteurs is defined) else none %}
+          {{ limite is not none and limite.tzinfo is not none and now() < limite and n is number }}
   - binary_sensor:
       # Indisponibles (et non « off ») tant que la couleur est inconnue : un « off » veut toujours dire « pas rouge ».
       - name: "Tempo demain rouge"
