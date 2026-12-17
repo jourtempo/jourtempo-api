@@ -14,7 +14,9 @@ local function instant(iso)
     iso:match('^(%d%d%d%d)%-(%d%d)%-(%d%d)T(%d%d):(%d%d):(%d%d)([%+%-])(%d%d):(%d%d)$')
   if not a then return nil end
   local y, m, d = tonumber(a), tonumber(mo), tonumber(j)
-  if m < 1 or m > 12 or d < 1 or d > 31 or tonumber(h) > 23 or tonumber(mi) > 59 or tonumber(oh) > 14 or tonumber(om) > 59 then
+  local jours_du_mois = { 31, (y % 4 == 0 and (y % 100 ~= 0 or y % 400 == 0)) and 29 or 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31 }
+  if m < 1 or m > 12 or d < 1 or d > jours_du_mois[m] or tonumber(h) > 23 or tonumber(mi) > 59 or tonumber(s) > 59
+    or tonumber(oh) > 14 or tonumber(om) > 59 then
     return nil
   end
   if m <= 2 then y = y - 1 end -- jours depuis le 1er janvier 1970 (calendrier grégorien)
@@ -46,7 +48,8 @@ return {
       local json = item.json
       if item.ok and item.isJSON and type(json) == 'table' and type(json.calendrier) == 'table' then
         local fin = instant(json.perime_apres)
-        if fin and os.time() < fin then
+        -- Réponse utilisable : encore valable, et la couleur du jour facturé y figure.
+        if fin and os.time() < fin and LIBELLES[json.calendrier[jourFacture(0)]] then
           domoticz.data.tempo = { calendrier = json.calendrier, fin = fin }
         else
           domoticz.log('réponse périmée ou sans date de validité : dernière donnée gardée', domoticz.LOG_ERROR)
@@ -58,7 +61,8 @@ return {
       local h, m = domoticz.time.hour, domoticz.time.minutes
       -- Relevés à 6 h et après l'annonce de RTE (11 h 10, 12 h 10, 13 h 10, 18 h 10) : 5 requêtes par jour.
       if (h == 6 and m == 0) or (m == 10 and (h == 11 or h == 12 or h == 13 or h == 18))
-        or (next(domoticz.data.tempo) == nil and m % 10 == 0) then -- sans donnée : un essai toutes les 10 minutes
+        or ((not domoticz.data.tempo.fin or os.time() >= domoticz.data.tempo.fin) and m % 10 == 0) then
+        -- sans donnée valable (aucune, ou périmée) : un essai toutes les 10 minutes
         domoticz.openURL({ url = URL, method = 'GET', callback = 'jourtempo', headers = { ['User-Agent'] = 'domoticz-tempo/1.0' } })
       end
     end

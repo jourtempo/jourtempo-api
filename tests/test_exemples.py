@@ -127,6 +127,9 @@ class ExempleJeedom(unittest.TestCase):
             self.assertEqual(_php(source, "2026-12-17T18:05:00+01:00", memoire), {"Aujourdhui": "blanc", "Demain": "bleu"})
             # 18/12 à 6 h : jourtempo.fr ne répond plus, la réponse gardée sert encore
             self.assertEqual(_php("panne", "2026-12-18T06:00:00+01:00", memoire), {"Aujourdhui": "bleu", "Demain": "inconnu"})
+            # une réponse au calendrier vide ne remplace pas la réponse gardée
+            source.write_text(json.dumps({**REEL17, "calendrier": {}}), encoding="utf-8")
+            self.assertEqual(_php(source, "2026-12-18T11:10:00+01:00", memoire), {"Aujourdhui": "bleu", "Demain": "inconnu"})
             # midi : échéance passée, plus rien de garanti
             self.assertEqual(_php("panne", "2026-12-18T12:00:00+01:00", memoire), {"Aujourdhui": "inconnu", "Demain": "inconnu"})
 

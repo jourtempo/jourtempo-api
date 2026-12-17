@@ -19,10 +19,11 @@
           Il reste {{ states('sensor.tempo_rouges_restants') }} jours rouges dans la saison.
 
 # Variante : couper le ballon d'eau chaude pendant les heures pleines d'un jour rouge (6 h - 22 h), puis le rallumer.
-# La coupure part à 6 h, ou dès que le jour rouge est connu s'il l'est plus tard (relevé en retard, redémarrage), et
-# seulement si le ballon est allumé. Le rallumage ne concerne qu'un ballon coupé par cette automatisation dans les
-# 18 dernières heures, même si la couleur est devenue inconnue entre-temps ; il est rattrapé au redémarrage.
-# Si la couleur reste inconnue à 6 h, rien ne change : décidez vous-même si votre ballon doit alors être coupé.
+# Créez d'abord une entrée (Paramètres > Appareils et services > Entrées > Interrupteur) nommée « Ballon coupé Tempo » :
+# elle mémorise que l'automatisation a coupé le ballon, même après un redémarrage. Seul un ballon coupé par elle est
+# rallumé ; si vous l'éteignez vous-même ensuite, il reste éteint.
+# La coupure part à 6 h, ou dès que le jour rouge est connu s'il l'est plus tard (relevé en retard, redémarrage, ballon
+# de nouveau joignable). Si la couleur reste inconnue à 6 h, rien ne change : décidez vous-même de la conduite à tenir.
 - id: jourtempo_ballon_coupe
   alias: "Ballon coupé un jour rouge Tempo"
   triggers:
@@ -30,6 +31,9 @@
       at: "06:00:30"
     - trigger: state
       entity_id: binary_sensor.tempo_aujourd_hui_rouge
+      to: "on"
+    - trigger: state
+      entity_id: switch.ballon_eau_chaude   # à adapter
       to: "on"
     - trigger: homeassistant
       event: start
@@ -47,6 +51,12 @@
     - action: switch.turn_off
       target:
         entity_id: switch.ballon_eau_chaude   # à adapter
+    - wait_template: "{{ is_state('switch.ballon_eau_chaude', 'off') }}"
+      timeout: "00:01:00"
+      continue_on_timeout: false
+    - action: input_boolean.turn_on
+      target:
+        entity_id: input_boolean.ballon_coupe_tempo
 
 - id: jourtempo_ballon_rallume
   alias: "Ballon rallumé à 22 h après un jour rouge Tempo"
@@ -55,15 +65,34 @@
       at: "22:00:00"
     - trigger: homeassistant
       event: start
+    - trigger: state
+      entity_id: switch.ballon_eau_chaude   # à adapter : de nouveau joignable
+      from: "unavailable"
   conditions:
+    - condition: state
+      entity_id: input_boolean.ballon_coupe_tempo
+      state: "on"
     - condition: time
       after: "22:00:00"
       before: "06:00:00"
-    - condition: template   # coupé par l'automatisation précédente il y a moins de 18 heures
-      value_template: >-
-        {% set coupe = state_attr('automation.ballon_coupe_un_jour_rouge_tempo', 'last_triggered') %}
-        {{ coupe is not none and now() - coupe < timedelta(hours=18) }}
   actions:
     - action: switch.turn_on
       target:
         entity_id: switch.ballon_eau_chaude   # à adapter
+    - action: input_boolean.turn_off
+      target:
+        entity_id: input_boolean.ballon_coupe_tempo
+
+- id: jourtempo_ballon_eteint_a_la_main
+  alias: "Ballon éteint à la main : plus de rallumage automatique"
+  triggers:
+    - trigger: state
+      entity_id: switch.ballon_eau_chaude   # à adapter
+      to: "off"
+  conditions:
+    - condition: template   # coupure qui ne vient pas d'une automatisation (bouton, application, interrupteur)
+      value_template: "{{ trigger.to_state.context.parent_id is none }}"
+  actions:
+    - action: input_boolean.turn_off
+      target:
+        entity_id: input_boolean.ballon_coupe_tempo

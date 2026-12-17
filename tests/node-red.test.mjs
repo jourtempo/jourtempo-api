@@ -120,3 +120,27 @@ test("panne après une bonne réponse : la réponse sert jusqu'à sa péremption
   assert.equal(r.from_cache, false);
   assert.equal(r.warning, null);
 });
+
+test("un calendrier vide ou une réponse plus ancienne ne remplacent pas la bonne réponse", (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: Date.parse("2026-12-18T08:00:00+01:00") });
+  const n = noeud();
+  n(reponse({ ...RECRIT, collecte_le: "2026-12-18T00:01:00+01:00" }));
+  for (const mauvaise of [{ ...RECRIT, calendrier: {} }, { ...RECRIT, calendrier: [] },
+    { ...RECRIT, perime_apres: "2026-12-18T08:01:00+01:00", collecte_le: "2026-12-17T11:00:00+01:00" }]) {
+    const p = sortie(n(reponse(mauvaise)));
+    assert.equal(p.today, "bleu");
+    assert.equal(p.from_cache, true);
+  }
+  t.mock.timers.setTime(Date.parse("2026-12-18T08:02:00+01:00"));
+  assert.equal(sortie(n(reponse({ ...RECRIT, collecte_le: "2026-12-18T08:01:00+01:00" }))).today, "bleu");
+});
+
+test("erreur à 5 h 59 puis tic à 6 h : le même « inconnu » n'est publié qu'une fois", (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: Date.parse("2026-12-18T05:59:00+01:00") });
+  const n = noeud();
+  const r = n({ topic: "", error: { message: "ETIMEDOUT" } });
+  assert.equal(r[1].payload.today, "inconnu");
+  t.mock.timers.setTime(Date.parse("2026-12-18T06:00:00+01:00"));
+  assert.equal(n(tic()), null);
+});
+

@@ -57,6 +57,10 @@ local cas = {
   { '05:59', '2026-12-18T04:59', nil, 'Blanc', 'Bleu' },
   { '06:00, sans nouvelle requête', '2026-12-18T05:00', nil, 'Bleu', 'Inconnu' },
   { '11:59', '2026-12-18T10:59', nil, 'Bleu', 'Inconnu' },
+  { 'calendrier vide reçu à 11:10 : ignoré', '2026-12-18T10:10', { isHTTPResponse = true, ok = true, isJSON = true,
+      json = { perime_apres = '2026-12-19T12:00:00+01:00', calendrier = {} } }, 'Bleu', 'Inconnu' },
+  { 'échéance impossible (11:59:99) : ignorée', '2026-12-18T10:20', { isHTTPResponse = true, ok = true, isJSON = true,
+      json = { perime_apres = '2026-12-18T11:59:99+01:00', calendrier = { ['2026-12-18'] = 'rouge' } } }, 'Bleu', 'Inconnu' },
   { '12:00, périmé', '2026-12-18T11:00', nil, 'Inconnu', 'Inconnu' },
   { '28/03/2027 05:59 (heure d été)', '2027-03-28T03:59', ete, 'Bleu', 'Blanc' },
   { '28/03/2027 06:30', '2027-03-28T04:30', nil, 'Blanc', 'Inconnu' },
@@ -67,6 +71,6 @@ for _, c in ipairs(cas) do
   verifier(c[1], a, b, c[4], c[5])
 end
 -- 7 passages : relevés seulement à 6 h et 11 h 10 (aucun ici à la minute pile, sauf 06:00).
-if requetes - avant > 1 then echecs = echecs + 1; print('trop de requêtes : ' .. (requetes - avant)) end
+if requetes - avant > 2 then echecs = echecs + 1; print('trop de requêtes : ' .. (requetes - avant)) end
 print(echecs == 0 and 'ok' or ('échecs : ' .. echecs))
 os.exit(echecs == 0 and 0 or 1)

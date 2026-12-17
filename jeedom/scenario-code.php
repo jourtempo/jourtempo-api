@@ -14,15 +14,26 @@
     $scenario->setLog('Jour Tempo : commandes #[Maison][Tempo][Aujourdhui]# et #[Maison][Tempo][Demain]# introuvables');
     return;
   }
-  // Une réponse est utilisable si elle a un calendrier et une date de validité complète, pas encore passée.
-  $utilisable = function ($tempo) use ($maintenant) {
+  // Heure affichée à Paris, moins 6 h : la date du jour Tempo facturé (juste aussi les nuits de changement d'heure).
+  $jour = new DateTimeImmutable($maintenant->setTimezone($paris)->format('Y-m-d H:i:s'), new DateTimeZone('UTC'));
+  $jour = $jour->modify('-6 hours');
+  $couleur = function ($tempo, $date) {
+    $code = isset($tempo['calendrier'][$date]) ? $tempo['calendrier'][$date] : null;
+    return in_array($code, array('bleu', 'blanc', 'rouge'), true) ? $code : 'inconnu';
+  };
+  // Réponse utilisable : date de validité complète et réelle (pas de 30 février ni de 11:59:99), pas encore passée,
+  // et un calendrier qui contient la couleur du jour facturé.
+  $utilisable = function ($tempo) use ($maintenant, $jour, $couleur) {
     if (!is_array($tempo) || !isset($tempo['calendrier']) || !is_array($tempo['calendrier'])
         || !isset($tempo['perime_apres']) || !is_string($tempo['perime_apres'])
         || !preg_match('/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$/', $tempo['perime_apres'])) {
       return false;
     }
     $limite = DateTimeImmutable::createFromFormat(DATE_ATOM, $tempo['perime_apres']);
-    return $limite !== false && $maintenant < $limite;
+    if ($limite === false || $limite->format(DATE_ATOM) !== $tempo['perime_apres']) {
+      return false;
+    }
+    return $maintenant < $limite && $couleur($tempo, $jour->format('Y-m-d')) !== 'inconnu';
   };
   $contexte = stream_context_create(array('http' => array('timeout' => 10, 'header' => "User-Agent: jeedom-scenario-tempo/1.0\r\n")));
   $json = @file_get_contents($source, false, $contexte);
@@ -38,15 +49,8 @@
       return;
     }
   }
-  // Heure affichée à Paris, moins 6 h : la date du jour Tempo facturé (juste aussi les nuits de changement d'heure).
-  $jour = new DateTimeImmutable($maintenant->setTimezone($paris)->format('Y-m-d H:i:s'), new DateTimeZone('UTC'));
-  $jour = $jour->modify('-6 hours');
-  $couleur = function ($date) use ($tempo) {
-    $code = isset($tempo['calendrier'][$date]) ? $tempo['calendrier'][$date] : null;
-    return in_array($code, array('bleu', 'blanc', 'rouge'), true) ? $code : 'inconnu';
-  };
-  $aujourdhui = $couleur($jour->format('Y-m-d'));
-  $demain = $couleur($jour->modify('+1 day')->format('Y-m-d'));
+  $aujourdhui = $couleur($tempo, $jour->format('Y-m-d'));
+  $demain = $couleur($tempo, $jour->modify('+1 day')->format('Y-m-d'));
   $aujourdhuiCmd->event($aujourdhui);
   $demainCmd->event($demain);
   $scenario->setLog('Jour Tempo : aujourd\'hui ' . $aujourdhui . ', demain ' . $demain);

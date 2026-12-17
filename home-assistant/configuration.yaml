@@ -53,13 +53,15 @@ template:
         state: >-
           {% set limite = as_datetime(state_attr('sensor.tempo_donnees', 'perime_apres'), none) %}
           {% set saison = state_attr('sensor.tempo_donnees', 'saison') %}
-          {% set n = saison.compteurs.rouge.restants if (saison is mapping and saison.compteurs is defined) else none %}
+          {% set n = saison.get('compteurs').get('rouge') if saison is mapping and saison.get('compteurs') is mapping else none %}
+          {% set n = n.get('restants') if n is mapping else none %}
           {{ n if n is number else 0 }}
         # Indisponible quand la donnée est périmée ou le compteur absent (jamais un ancien chiffre).
         availability: >-
           {% set limite = as_datetime(state_attr('sensor.tempo_donnees', 'perime_apres'), none) %}
           {% set saison = state_attr('sensor.tempo_donnees', 'saison') %}
-          {% set n = saison.compteurs.rouge.restants if (saison is mapping and saison.compteurs is defined) else none %}
+          {% set n = saison.get('compteurs').get('rouge') if saison is mapping and saison.get('compteurs') is mapping else none %}
+          {% set n = n.get('restants') if n is mapping else none %}
           {{ limite is not none and limite.tzinfo is not none and now() < limite and n is number }}
       - name: "Tempo blancs restants"
         unique_id: jourtempo_blancs_restants_valables
@@ -67,13 +69,15 @@ template:
         state: >-
           {% set limite = as_datetime(state_attr('sensor.tempo_donnees', 'perime_apres'), none) %}
           {% set saison = state_attr('sensor.tempo_donnees', 'saison') %}
-          {% set n = saison.compteurs.blanc.restants if (saison is mapping and saison.compteurs is defined) else none %}
+          {% set n = saison.get('compteurs').get('blanc') if saison is mapping and saison.get('compteurs') is mapping else none %}
+          {% set n = n.get('restants') if n is mapping else none %}
           {{ n if n is number else 0 }}
         # Indisponible quand la donnée est périmée ou le compteur absent (jamais un ancien chiffre).
         availability: >-
           {% set limite = as_datetime(state_attr('sensor.tempo_donnees', 'perime_apres'), none) %}
           {% set saison = state_attr('sensor.tempo_donnees', 'saison') %}
-          {% set n = saison.compteurs.blanc.restants if (saison is mapping and saison.compteurs is defined) else none %}
+          {% set n = saison.get('compteurs').get('blanc') if saison is mapping and saison.get('compteurs') is mapping else none %}
+          {% set n = n.get('restants') if n is mapping else none %}
           {{ limite is not none and limite.tzinfo is not none and now() < limite and n is number }}
   - binary_sensor:
       # Indisponibles (et non « off ») tant que la couleur est inconnue : un « off » veut toujours dire « pas rouge ».
