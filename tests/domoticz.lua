@@ -29,7 +29,7 @@ local function passer(epoque, item)
 end
 -- 18/12/2026 : fichier réécrit après minuit (aujourdhui = le 18), facturé : le 17 jusqu'à 6 h.
 local reponse = { isHTTPResponse = true, ok = true, isJSON = true, json = {
-  perime_apres = '2026-12-18T12:00:00+01:00',
+  perime_apres = '2026-12-18T12:00:00+01:00', collecte_le = '2026-12-18T00:01:00+01:00',
   calendrier = { ['2026-12-16'] = 'blanc', ['2026-12-17'] = 'blanc', ['2026-12-18'] = 'bleu' } } }
 local ete = { isHTTPResponse = true, ok = true, isJSON = true, json = {
   perime_apres = '2027-03-29T12:00:00+02:00', calendrier = { ['2027-03-27'] = 'bleu', ['2027-03-28'] = 'blanc' } } }
@@ -61,6 +61,9 @@ local cas = {
       json = { perime_apres = '2026-12-19T12:00:00+01:00', calendrier = {} } }, 'Bleu', 'Inconnu' },
   { 'échéance impossible (11:59:99) : ignorée', '2026-12-18T10:20', { isHTTPResponse = true, ok = true, isJSON = true,
       json = { perime_apres = '2026-12-18T11:59:99+01:00', calendrier = { ['2026-12-18'] = 'rouge' } } }, 'Bleu', 'Inconnu' },
+  { 'relevé plus ancien reçu à 11:30 : ignoré', '2026-12-18T10:30', { isHTTPResponse = true, ok = true, isJSON = true,
+      json = { perime_apres = '2026-12-18T12:00:00+01:00', collecte_le = '2026-12-16T11:00:00+01:00',
+               calendrier = { ['2026-12-18'] = 'rouge' } } }, 'Bleu', 'Inconnu' },
   { '12:00, périmé', '2026-12-18T11:00', nil, 'Inconnu', 'Inconnu' },
   { '28/03/2027 05:59 (heure d été)', '2027-03-28T03:59', ete, 'Bleu', 'Blanc' },
   { '28/03/2027 06:30', '2027-03-28T04:30', nil, 'Blanc', 'Inconnu' },

@@ -75,10 +75,16 @@
     - condition: time
       after: "22:00:00"
       before: "06:00:00"
+    - condition: template   # coupé il y a moins de 18 heures (sinon, la décision revient au foyer)
+      value_template: >-
+        {{ now() - states.input_boolean.ballon_coupe_tempo.last_changed < timedelta(hours=18) }}
   actions:
     - action: switch.turn_on
       target:
         entity_id: switch.ballon_eau_chaude   # à adapter
+    - wait_template: "{{ is_state('switch.ballon_eau_chaude', 'on') }}"   # rallumage confirmé avant d'effacer
+      timeout: "00:01:00"
+      continue_on_timeout: false
     - action: input_boolean.turn_off
       target:
         entity_id: input_boolean.ballon_coupe_tempo
@@ -88,6 +94,7 @@
   triggers:
     - trigger: state
       entity_id: switch.ballon_eau_chaude   # à adapter
+      from: "on"   # un retour de « indisponible » n'est pas une extinction à la main
       to: "off"
   conditions:
     - condition: template   # coupure qui ne vient pas d'une automatisation (bouton, application, interrupteur)

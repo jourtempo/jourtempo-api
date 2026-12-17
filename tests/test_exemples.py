@@ -26,7 +26,7 @@ ETE = {"perime_apres": "2027-03-29T12:00:00+02:00", "aujourdhui": {"date": "2027
 HIVER = {"perime_apres": "2027-11-01T12:00:00+01:00", "aujourdhui": {"date": "2027-10-31", "code": "blanc"},
          "demain": {"date": "2027-11-01", "code": "inconnu"}, "calendrier": {"2027-10-30": "bleu", "2027-10-31": "blanc"}}
 # Fichier réellement servi le 17/12/2026 à 15 h (extrait) : il contient le bleu du 18 et expire le 18 à midi.
-REEL17 = {"perime_apres": "2026-12-18T12:00:00+01:00", "aujourdhui": {"date": "2026-12-17", "code": "blanc"},
+REEL17 = {"perime_apres": "2026-12-18T12:00:00+01:00", "collecte_le": "2026-12-17T09:35:13+01:00", "aujourdhui": {"date": "2026-12-17", "code": "blanc"},
           "demain": {"date": "2026-12-18", "code": "bleu"},
           "calendrier": {"2026-12-16": "blanc", "2026-12-17": "blanc", "2026-12-18": "bleu"},
           "saison": {"compteurs": {"rouge": {"restants": 18}, "blanc": {"restants": 25}}}}
@@ -130,6 +130,10 @@ class ExempleJeedom(unittest.TestCase):
             # une réponse au calendrier vide ne remplace pas la réponse gardée
             source.write_text(json.dumps({**REEL17, "calendrier": {}}), encoding="utf-8")
             self.assertEqual(_php(source, "2026-12-18T11:10:00+01:00", memoire), {"Aujourdhui": "bleu", "Demain": "inconnu"})
+            # un relevé plus ancien (encore valable) ne remplace pas la réponse gardée
+            source.write_text(json.dumps({**REEL17, "collecte_le": "2026-12-16T11:00:00+01:00",
+                                          "calendrier": {"2026-12-18": "rouge"}}), encoding="utf-8")
+            self.assertEqual(_php(source, "2026-12-18T11:20:00+01:00", memoire), {"Aujourdhui": "bleu", "Demain": "inconnu"})
             # midi : échéance passée, plus rien de garanti
             self.assertEqual(_php("panne", "2026-12-18T12:00:00+01:00", memoire), {"Aujourdhui": "inconnu", "Demain": "inconnu"})
 

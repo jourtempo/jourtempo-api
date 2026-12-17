@@ -38,10 +38,17 @@
   $contexte = stream_context_create(array('http' => array('timeout' => 10, 'header' => "User-Agent: jeedom-scenario-tempo/1.0\r\n")));
   $json = @file_get_contents($source, false, $contexte);
   $tempo = $json ? json_decode($json, true) : null;
-  if ($utilisable($tempo)) {
+  $garde = json_decode((string) $scenario->getData('jourtempo'), true);
+  $collecte = function ($t) {
+    return (is_array($t) && isset($t['collecte_le']) && is_string($t['collecte_le'])) ? strtotime($t['collecte_le']) : false;
+  };
+  // Une réponse plus ancienne que celle gardée (encore valable) ne la remplace pas.
+  $plusAncienne = $utilisable($garde) && $collecte($tempo) !== false && $collecte($garde) !== false
+    && $collecte($tempo) < $collecte($garde);
+  if ($utilisable($tempo) && !$plusAncienne) {
     $scenario->setData('jourtempo', $json);  // mémoire pour la prochaine exécution
   } else {
-    $tempo = json_decode((string) $scenario->getData('jourtempo'), true);  // panne : dernière réponse gardée
+    $tempo = $garde;  // panne ou réponse inutilisable : dernière réponse gardée
     if (!$utilisable($tempo)) {
       $aujourdhuiCmd->event('inconnu');
       $demainCmd->event('inconnu');

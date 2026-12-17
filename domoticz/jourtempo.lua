@@ -47,10 +47,12 @@ return {
     if item.isHTTPResponse then
       local json = item.json
       if item.ok and item.isJSON and type(json) == 'table' and type(json.calendrier) == 'table' then
-        local fin = instant(json.perime_apres)
-        -- Réponse utilisable : encore valable, et la couleur du jour facturé y figure.
-        if fin and os.time() < fin and LIBELLES[json.calendrier[jourFacture(0)]] then
-          domoticz.data.tempo = { calendrier = json.calendrier, fin = fin }
+        local fin, collecte = instant(json.perime_apres), instant(json.collecte_le)
+        local garde = domoticz.data.tempo
+        local plus_ancienne = garde.fin and os.time() < garde.fin and garde.collecte and collecte and collecte < garde.collecte
+        -- Réponse utilisable : encore valable, la couleur du jour facturé y figure, et pas plus ancienne que celle gardée.
+        if fin and os.time() < fin and LIBELLES[json.calendrier[jourFacture(0)]] and not plus_ancienne then
+          domoticz.data.tempo = { calendrier = json.calendrier, fin = fin, collecte = collecte }
         else
           domoticz.log('réponse périmée ou sans date de validité : dernière donnée gardée', domoticz.LOG_ERROR)
         end

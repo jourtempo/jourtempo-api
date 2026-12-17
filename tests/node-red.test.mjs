@@ -144,3 +144,15 @@ test("erreur à 5 h 59 puis tic à 6 h : le même « inconnu » n'est publié qu
   assert.equal(n(tic()), null);
 });
 
+test("échéance impossible ou calendrier sans le jour facturé : la bonne réponse reste", (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: Date.parse("2026-12-18T08:00:00+01:00") });
+  const n = noeud();
+  n(reponse(RECRIT));
+  for (const mauvaise of [{ ...RECRIT, perime_apres: "2027-02-30T12:00:00+01:00", calendrier: { "2026-12-18": "rouge" } },
+    { ...RECRIT, calendrier: { "2026-12-17": "rouge" } }]) {
+    const p = sortie(n(reponse(mauvaise)));
+    assert.equal(p.today, "bleu");
+    assert.equal(p.warning, "invalid data");
+  }
+});
+
